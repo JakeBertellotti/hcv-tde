@@ -1,0 +1,52 @@
+# Paths are relative to the directory you run `tdeclf` from.
+paths:
+  bts_csv: data/bts.csv                    # export from the BTS Sample Explorer
+  tns_csv: data/tns_public_objects.csv     # TNS public objects dump
+  cache_dir: data/cache/lightcurves        # one parquet file per ZTF object
+  work_dir: data/work                      # labels.parquet, features.parquet
+  output_dir: outputs                      # metrics, plots, OOF predictions
+
+labels:
+  match_radius_arcsec: 2.0     # BTS <-> TNS positional match
+  conflict_policy: tns         # who wins if BTS and TNS disagree: tns | bts
+  drop_unclassified: true      # drop BTS rows with no spectroscopic type
+  alerce_cone_fallback: true   # find ZTF IDs for TNS TDEs with no ZTF internal name
+  repeat_negatives: true       # add TNS AGN/QSO/CV/Varstar/M dwarf as non-TDEs (teaches "TDEs flare once")
+
+download:
+  max_workers: 2
+  retries: 6                   # 429 rate limits back off 15s, 30s, ... per attempt
+
+features:
+  min_points_per_band: 5
+  decay_t0_days: 30            # fixed power-law t0 (breaks the p/t0 degeneracy); null = fit it
+  color_pair_window_days: 1.0  # max g/r separation to form a colour measurement
+  color_slope_window_days: 100 # fit g-r slope from peak to peak + this
+
+dataset:
+  # BTS is magnitude-limited (~18.5). TNS-only TDEs can be fainter, which would
+  # let a model learn "faint => TDE", so they must pass this cut on the fitted peak.
+  # BTS rows are already magnitude-selected by BTS and are not re-cut.
+  max_peak_mag: 18.5
+  min_detections: 6
+
+cv:
+  n_splits: 5
+  inner_splits: 3
+  group_by: oid                # oid | sky (coarse sky cells, stricter leakage control)
+  seed: 42
+  threshold: tuned             # "tuned" = per-fold F1-optimal cut from inner CV; or a number like 0.5
+
+optuna:
+  lgbm_trials: 40
+  mlp_trials: 20
+  transformer_trials: 8
+
+transformer:
+  max_len: 200
+  epochs: 40
+  batch_size: 64
+
+report:
+  precision_at_k: 50
+  n_false_positive_plots: 20
