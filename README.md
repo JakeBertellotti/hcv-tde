@@ -193,3 +193,7 @@ Code, tests and method notes only. Downloaded catalogs, light curves, trained mo
 candidate lists, progress notes and meeting materials stay out of git (see `.gitignore`);
 `hcv-tde download` and `hcv-tde demo` re-create the data. The `ztf/` folder holds the
 separate ZTF classifier (`tdeclf`) with its own README and tests.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

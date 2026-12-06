@@ -4,6 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hcv-tde"
+license = "MIT"
 version = "0.1.0"
 description = "Rank Hubble Catalog of Variables sources by similarity to tidal disruption event light curves"
 requires-python = ">=3.10"

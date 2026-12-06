@@ -4,6 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tdeclf"
+license = "MIT"
 version = "0.1.0"
 description = "Tidal disruption event classification on ZTF light curves"
 requires-python = ">=3.10"
