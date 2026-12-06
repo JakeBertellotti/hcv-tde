@@ -8,42 +8,20 @@ download → prefilter (+ nucleus flag) → TDE template fit ─┐
                        simulate (on real cadences) → LightGBM ─┴→ score → ranked CSV + top-50 PNGs
 ```
 
-## Status / pick up here (as of 2026-10-14)
+## Results
 
-- **Done:** the full pipeline is built and tested (85 tests pass). It ran end to end on demo
-  data: the classifier reached 81% validation accuracy, and the tuned cuts kept 90% of
-  simulated TDEs while letting through 1–7% of each contaminant class.
-- **Real data:** the catalog (84,428 HCV sources; 81,816 after dropping expert-flagged
-  artifacts) is in `data/`. The light-curve download is resumable and runs in its own
-  PowerShell window (82 chunks, about 2 h). If that window was closed, or it reports an
-  error, run it again; finished chunks are kept:
+- **The whole catalogue, screened:** every one of the 81,816 HCV sources left after dropping expert-flagged artefacts
+  (84,428 in total) gets a verdict from the funnel below, with its reason: 0 not excluded, 132 cannot be judged
+  (crowded fields), and the rest ruled out. The HCV's repeat observations target stars (Cepheid galaxies, the
+  Magellanic Clouds, clusters), and its deep fields were monitored over days, not the months a TDE needs.
+- **Classifier and cuts:** end to end on simulated sources the classifier reached 81% validation accuracy, and the tuned
+  cuts kept 90% of simulated TDEs while letting through 1–7% of each contaminant class.
+- **Transfer from ZTF:** real, spectroscopically classified ZTF light curves observed through real HCV cadences replace
+  the analytic simulations ([below](#transfer-training-from-ztf-transferpy)); the ZTF classifier itself is in [`ztf/`](ztf/README.md).
+- **Tests:** `pytest` runs 140 passing tests (7 skipped).
 
-  ```powershell
-  .\.venv\Scripts\python.exe -W ignore -m hcv_tde download --data data
-  ```
-
-  It is finished when the window prints `Light curves: N points for N sources` and
-  `data\hcv_lightcurves.parquet` exists.
-- **Next, on the real data** (each step caches its output in `data/`):
-
-  ```powershell
-  .\.venv\Scripts\python.exe -W ignore -m hcv_tde prefilter --data data
-  .\.venv\Scripts\python.exe -W ignore -m hcv_tde fit       --data data
-  .\.venv\Scripts\python.exe -W ignore -m hcv_tde simulate  --data data
-  .\.venv\Scripts\python.exe -W ignore -m hcv_tde labels    --data data   # real labels: VSX, Milliquas, Asiago SN
-  .\.venv\Scripts\python.exe -W ignore -m hcv_tde transfer  --data data   # real ZTF light curves (see below)
-  .\.venv\Scripts\python.exe -W ignore -m hcv_tde transfer-eval --data data
-  .\.venv\Scripts\python.exe -W ignore -m hcv_tde train     --data data   # prints live progress
-  .\.venv\Scripts\python.exe -W ignore -m hcv_tde optimize  --data data   # tunes the TDE cuts
-  .\.venv\Scripts\python.exe -W ignore -m hcv_tde score     --data data   # ranked CSV + top-50 PNGs
-  ```
-
-- **Python environment:** `.venv` uses Python 3.15. To rebuild it, delete `.venv` and run
-  `python -m venv .venv` then `.\.venv\Scripts\python.exe -m pip install -e ".[dev]"`.
-- **Things learned about MAST:** `page=` paging duplicates and skips rows, so the code walks
-  MatchID ranges instead. Multi-ID filters (`MatchID=1,2` and `.in`) don't work; `.in` is
-  silently ignored, so light curves are fetched one ID at a time (4 parallel connections;
-  8 triggered rate limiting).
+The follow-up work (upper limits on the number of TDEs in the HCV, and a more efficient search) is in a separate repository,
+[hcv-tde-search](https://github.com/JakeBertellotti/hcv-tde-search).
 
 ## Install & run
 
@@ -74,11 +52,11 @@ trained only on simulations is only as good as those models. `transfer` replaces
 **real, spectroscopically classified ZTF light curves** from [`ztf/`](ztf/README.md) (the tdeclf
 project: BTS + TNS labels, ALeRCE photometry), observed through real HCV cadences.
 
-```powershell
-.\.venv\Scripts\python.exe -W ignore -m hcv_tde simulate      --data data   # baseline + AGN/periodic
-.\.venv\Scripts\python.exe -W ignore -m hcv_tde transfer      --data data   # ZTF light curves on HCV cadences
-.\.venv\Scripts\python.exe -W ignore -m hcv_tde transfer-eval --data data   # transfer vs simulation-only
-.\.venv\Scripts\python.exe -W ignore -m hcv_tde train         --data data   # trains on the transfer set
+```bash
+hcv-tde simulate      --data data   # baseline + AGN/periodic
+hcv-tde transfer      --data data   # ZTF light curves on HCV cadences
+hcv-tde transfer-eval --data data   # transfer vs simulation-only
+hcv-tde train         --data data   # trains on the transfer set
 ```
 
 1. **Templates.** Each ZTF object's g and r detections are binned nightly, smoothed over
@@ -118,10 +96,10 @@ The funnel gives every HCV source a verdict (ruled out / cannot judge / not excl
 reason for it. It uses evidence beyond the light curve: where the source sits, what is known
 about it, and how luminous its flare is.
 
-```powershell
-.\.venv\Scripts\python.exe -W ignore -m hcv_tde nuclei     --data data   # HyperLEDA galaxy centres within 3"
-.\.venv\Scripts\python.exe -W ignore -m hcv_tde morphology --data data   # HSC concentration index (MAST)
-.\.venv\Scripts\python.exe -W ignore -m hcv_tde funnel     --data data   # verdicts + ranked survivors
+```bash
+hcv-tde nuclei     --data data   # HyperLEDA galaxy centres within 3"
+hcv-tde morphology --data data   # HSC concentration index (MAST)
+hcv-tde funnel     --data data   # verdicts + ranked survivors
 ```
 
 The checks run in order, and the first that applies sets the verdict:
@@ -194,11 +172,16 @@ Not implemented, but worth adding: a peak absolute magnitude cut (TDEs have M �
 using host distances from HyperLEDA/NED. It is probably the strongest single cut against
 novae and other faint transients in nearby galaxies.
 
+## Notes on the MAST API
+
+- `page=` paging duplicates and skips rows, so the code walks MatchID ranges instead.
+- Multi-ID filters (`MatchID=1,2` and `.in`) don't work (`.in` is silently ignored), so light curves are fetched one
+  ID at a time, with 4 parallel connections (8 triggered rate limiting).
+
 ## Caveats
 
-- The MAST endpoints and column names were checked against the live API in October 2026.
-  The full download has not been run: the `hcv` table holds millions of rows (about 100
-  pages of 50k).
+- The MAST endpoints and column names were checked against the live API in October 2026. The full light-curve
+  download (82 chunks, about 2 h) is resumable: rerun `hcv-tde download` and finished chunks are kept.
 - With a real catalog the HyperLEDA cross-match makes one VizieR query per 0.05° tile. Use
   `--no-nuclei` to skip it.
 - The simulations use rest-frame templates with no K-corrections. That is fine for the
